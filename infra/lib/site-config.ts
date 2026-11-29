@@ -6,8 +6,6 @@ export const EDGE_REGION = 'us-east-1';
 
 export const GITHUB_REPO = 'rwaterman/notes';
 
-export const WEB_ACL_ARN_PARAMETER = '/account/cloudfront-webacl-arn';
-
 export type StageName = 'dev' | 'prod';
 
 export interface SiteEnv {
@@ -24,7 +22,6 @@ export interface StageConfig extends SiteEnv {
   hostedZoneId: string;
   zoneName: string;
   githubEnvironment: StageName;
-  webAcl: boolean;
 }
 
 export const STAGES: Record<StageName, StageConfig> = {
@@ -36,7 +33,6 @@ export const STAGES: Record<StageName, StageConfig> = {
     hostedZoneId: 'Z02783752H850YJ2Z0LST',
     zoneName: 'dev.rickwaterman.com',
     githubEnvironment: 'dev',
-    webAcl: false,
   },
   prod: {
     id: 'Prod',
@@ -46,7 +42,6 @@ export const STAGES: Record<StageName, StageConfig> = {
     hostedZoneId: 'Z050080263SGEDSJA265',
     zoneName: 'rickwaterman.com',
     githubEnvironment: 'prod',
-    webAcl: true,
   },
 };
 

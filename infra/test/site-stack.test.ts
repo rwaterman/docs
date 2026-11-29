@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import * as cdk from 'aws-cdk-lib';
-import { Match, Template } from 'aws-cdk-lib/assertions';
+import { Template } from 'aws-cdk-lib/assertions';
 import { StageName, resolveStage } from '../lib/site-config';
 import { createStageStacks } from '../lib/stage-stacks';
 
@@ -71,27 +71,24 @@ describe('SiteStack', () => {
     );
   });
 
-  it('dev has no web ACL and no WAF parameter', () => {
-    const { site } = synthStage('dev');
-    site.hasResourceProperties('AWS::CloudFront::Distribution', {
-      DistributionConfig: { WebACLId: Match.absent() },
+  for (const stageName of ['dev', 'prod'] as const) {
+    it(`${stageName} subscribes its distribution and its own web ACL to the Free plan`, () => {
+      const { site, cert } = synthStage(stageName);
+      cert.resourceCountIs('AWS::WAFv2::WebACL', 1);
+      const webAcl = Object.values(cert.findResources('AWS::WAFv2::WebACL'))[0];
+      assert.equal(webAcl.Properties.Scope, 'CLOUDFRONT');
+      assert.ok(webAcl.Properties.Rules.length <= 5, 'the Free plan allows at most five rules');
+      const [[distributionId, distribution]] = Object.entries(site.findResources('AWS::CloudFront::Distribution'));
+      const webAclId = distribution.Properties.DistributionConfig.WebACLId;
+      assert.ok(webAclId);
+      const subscription = Object.values(site.findResources('AWS::PricingPlanManager::Subscription'))[0];
+      assert.equal(subscription.Properties.PlanFamily, 'CloudFront');
+      assert.equal(subscription.Properties.PlanTier, 'FREE');
+      assert.deepEqual(subscription.Properties.ResourceArns[1], webAclId);
+      assert.ok(JSON.stringify(subscription.Properties.ResourceArns[0]).includes(distributionId));
+      assert.ok(!JSON.stringify(site.toJSON()).includes('/account/cloudfront-webacl-arn'));
     });
-    assert.ok(!JSON.stringify(site.toJSON()).includes('/account/cloudfront-webacl-arn'));
-  });
-
-  it('prod reads WebACLId from /account/cloudfront-webacl-arn', () => {
-    const { site } = synthStage('prod');
-    const parameters = site.toJSON().Parameters as Record<string, { Type: string; Default: string }>;
-    const [logicalId] = Object.entries(parameters)
-      .filter(([, parameter]) => parameter.Default === '/account/cloudfront-webacl-arn')
-      .map(([key]) => key);
-    assert.ok(logicalId, 'SSM parameter for the web ACL ARN not found');
-    assert.equal(parameters[logicalId].Type, 'AWS::SSM::Parameter::Value<String>');
-    site.hasResourceProperties('AWS::CloudFront::Distribution', {
-      DistributionConfig: { WebACLId: { Ref: logicalId } },
-    });
-    assert.ok(!JSON.stringify(site.toJSON()).includes('/website/shared/cloudfront-webacl-arn'));
-  });
+  }
 
   it('serves the stage domain with alias records in the stage zone', () => {
     const { site } = synthStage('dev');
