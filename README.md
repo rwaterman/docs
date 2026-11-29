@@ -137,7 +137,8 @@ Every distribution is subscribed to the CloudFront flat-rate Free plan ($0 per m
 overage charges, 1 million requests and 100 GB per month). The plan requires a web ACL that no
 other distribution uses, so each stage owns one in `NotesCert<Env>`: a geo-block of sanctioned
 countries, a per-IP rate limit and the AWS IP-reputation list. The Free plan allows at most
-five rules and three subscriptions per account.
+five rules, a five-minute rate-limit window and three subscriptions per account, and it requires
+every edge location (no price class restriction).
 
 `-c attachDomains=false` deploys the stack with the certificate but no CloudFront aliases and
 no Route 53 records. The prod cutover uses it to verify the site on its `*.cloudfront.net`
