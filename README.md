@@ -94,7 +94,7 @@ flowchart LR
   Q -->|GitHub Actions, OIDC| S3[(S3 bucket<br/>private, OAC)]
   U[Browser] --> R53[Route53<br/>A/AAAA alias] --> CF[CloudFront<br/>ACM cert + rewrite Function]
   CF --> S3
-  WAF[Account WAF WebACL<br/>prod only, owned by aws-orgs] -.associated.- CF
+  WAF[WAF WebACL<br/>one per stage, Free plan] -.associated.- CF
 ```
 
 The home region is `us-west-2`; everything that can live there does (bucket,
@@ -107,7 +107,7 @@ hosted zone: `dev.rickwaterman.com` in `rwaterman-dev` and `rickwaterman.com` in
 | Stack | Region | Contents |
 | --- | --- | --- |
 | `NotesShared` | us-west-2 | `notes-infra-deploy` role (imports the account baseline's OIDC provider) |
-| `NotesCert<Env>` | us-east-1 | That environment's DNS-validated ACM certificate |
+| `NotesCert<Env>` | us-east-1 | That environment's DNS-validated ACM certificate and web ACL |
 | `NotesSite<Env>` | us-west-2 | Bucket, distribution, DNS, content role, SSM params |
 
 ### `NotesShared`
@@ -133,11 +133,11 @@ GitHub-environment-scoped OIDC role that may only write to that environment's bu
 invalidate its distribution; and SSM parameters `/notes/<env>/bucket-name` and
 `/notes/<env>/distribution-id` that the deploy workflow resolves at run time.
 
-In prod the distribution attaches the account's CloudFront WebACL (geo-block of sanctioned
-countries, per-IP rate limit, AWS IP-reputation list) by reading its ARN from SSM
-`/account/cloudfront-webacl-arn` (us-west-2) at deploy time. The account baseline in
-`aws-orgs` owns the WebACL, so the rules are defined in one place for all three sites. Dev
-sets `webAcl: false` and carries no WebACL.
+Every distribution is subscribed to the CloudFront flat-rate Free plan ($0 per month, no
+overage charges, 1 million requests and 100 GB per month). The plan requires a web ACL that no
+other distribution uses, so each stage owns one in `NotesCert<Env>`: a geo-block of sanctioned
+countries, a per-IP rate limit and the AWS IP-reputation list. The Free plan allows at most
+five rules and three subscriptions per account.
 
 `-c attachDomains=false` deploys the stack with the certificate but no CloudFront aliases and
 no Route 53 records. The prod cutover uses it to verify the site on its `*.cloudfront.net`
